@@ -15,6 +15,6 @@ Future Features
 - Street lighting
 - CCTV
 - Population density
-- Footfall
-- Police stations
+- Traffic density
+- nearby police stations
 - Weather
