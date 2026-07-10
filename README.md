@@ -209,10 +209,10 @@ src/
 
 # Next Milestones
 
-- Train Graph Attention Network (GAT)
+- Train Graph Attention Network
 - Learn node-level safety embeddings
 - Predict safety scores without hand-crafted weighting
-- Build safety-aware A* route planner
+- Build safety-aware route planner
 - Deploy interactive map interface
 
 ---
@@ -231,8 +231,5 @@ The architecture is designed to support future safety indicators such as:
 
 - Crowd density
 - Police patrol frequency
-- Public transport availability
 - Time of day
-- Weather conditions
 - Event-based congestion
-- Emergency services proximity
