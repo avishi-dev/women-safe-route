@@ -6,7 +6,7 @@ import torch
 from torch_geometric.data import Data
 
 GRAPH_PATH = Path("data/graphs/chicago_drive.graphml")
-FEATURE_PATH = Path("data/processed/node_features.csv")
+FEATURE_PATH = Path("data/processed/node_features_normalized.csv")
 LABEL_PATH = Path("data/processed/node_labels.csv")
 
 OUTPUT_PATH = Path("data/processed/graph_data.pt")
