@@ -1,0 +1,16 @@
+pandas
+numpy
+matplotlib
+folium
+requests
+
+networkx
+osmnx
+geopandas
+shapely
+
+torch
+torch-geometric
+
+scikit-learn
+tqdm

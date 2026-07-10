@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.env/
+
+# macOS
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Large datasets
+data/raw/
+data/processed/
+data/graphs/
+
+# Outputs
+outputs/
+
+# Model checkpoints
+*.pt
+*.pth
+
+# Logs
+*.log
