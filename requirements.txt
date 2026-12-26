@@ -1,16 +1,18 @@
-pandas
-numpy
-matplotlib
-folium
-requests
+# CPU baseline on CPython 3.14 (Apple Silicon)
+pandas==2.3.3
+numpy==2.4.2
+matplotlib==3.10.8
+requests==2.32.5
+networkx==3.6.1
+osmnx==2.1.0
+geopandas==1.1.4
+shapely==2.1.2
+torch==2.10.0
+torch-geometric==2.8.0
+scikit-learn==1.8.0
+tqdm==4.67.3
+scipy==1.17.0
+umap-learn==0.5.12
 
-networkx
-osmnx
-geopandas
-shapely
-
-torch
-torch-geometric
-
-scikit-learn
-tqdm
+# Test runner
+pytest==8.4.2

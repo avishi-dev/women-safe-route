@@ -1,36 +1,47 @@
 # Women Safe Route
 
-A Graph Neural Network-based route recommendation system that models urban safety at the road-network level to generate safer routes for women.
+Women Safe Route is a Chicago road-network research prototype. Its graph attention
+autoencoder reconstructs seven crime-derived features. Safety prediction and
+route recommendation are future goals. The hand-weighted safety index is a
+proxy for exploration.
 
-Instead of relying only on shortest distance, this project constructs a city-wide road graph where every intersection is represented as a node enriched with real-world safety indicators such as crime history, street lighting, and surveillance camera coverage.
+## CPU setup and smoke tests
 
-The final objective is to train a Graph Attention Network (GAT) that learns spatial safety patterns and recommends routes that maximize user safety while maintaining practical travel distances.
+Run from the repository root with a standard CPython 3.14 installation.
+The CPU smoke suite was verified with the following combination.
 
----
+| Platform | Python | PyTorch | PyTorch Geometric | pytest |
+| --- | --- | --- | --- | --- |
+| macOS 26.2 on Apple Silicon, CPU | 3.14.2 | 2.10.0 | 2.8.0 | 8.4.2 |
 
-# Project Status
+```sh
+python3.14 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+python -m pytest -q
+```
 
-## Completed
+After installation the tests run offline. Pytest discovers tests under
+`tests/`. A three-node in-memory graph exercises node masking, CPU inference,
+reconstruction shape, embedding shape and finite loss at full masking.
+The import check covers the model, mask and loss modules. Some preprocessing
+scripts still read or write files on import.
 
-- Road network construction from OpenStreetMap
-- Chicago crime data collection
-- Chicago street lighting data collection
-- Chicago speed camera data collection
-- Crime projection onto nearest road nodes
-- Street lighting projection onto road graph
-- Camera coverage projection onto road graph
-- Node feature engineering
-- Graph construction using PyTorch Geometric
-- Composite safety index generation
-- Visualization of all safety features
+## Prototype artifacts
 
-## In Progress
+The graph builder reads `data/graphs/chicago_drive.graphml`,
+`data/processed/node_features_normalized.csv` and
+`data/processed/node_labels.csv`. Its output is `data/processed/graph_data.pt`.
+The input matrix contains standardized crime counts for seven categories
+(total, night, day, weekday, weekend, recent 30 days and recent 365 days).
+Lighting complaints and speed camera locations feed separate exploratory analyses.
 
-- Graph Attention Network training
-- Learned safety score prediction
-- Safe route recommendation engine
-
----
+The crime projection writes `node_crime_events.csv` and aggregation writes
+`node_features.csv`. The composite index script still expects
+`node_crime_counts.csv`. Rebuilding the full pipeline requires reconciling
+these files and label coverage. The index writer produces
+`node_safety_score.csv` while the graph builder expects `node_labels.csv`.
 
 # Data Sources
 
@@ -71,63 +82,14 @@ Used for:
 
 ---
 
-## Surveillance Cameras
+## Speed Cameras
 
 Chicago Speed Camera Locations
 
 Used for:
 
 - Camera coverage estimation
-- CCTV safety feature generation
-
----
-
-# Current Pipeline
-
-```
-Raw City Data
-      │
-      ▼
-Road Graph (OpenStreetMap)
-      │
-      ▼
-Project Features onto Road Nodes
-      │
-      ├── Crime Score
-      ├── Lighting Score
-      └── Camera Score
-      │
-      ▼
-Node Feature Matrix
-      │
-      ▼
-PyTorch Geometric Graph
-      │
-      ▼
-Graph Attention Network (Next Phase)
-      │
-      ▼
-Predicted Safety Score
-      │
-      ▼
-Safe Route Recommendation
-```
-
----
-
-# Current Features
-
-Every road node currently contains:
-
-| Feature | Description |
-|----------|-------------|
-| Crime Score | Historical crime intensity around node |
-| Lighting Score | Estimated street lighting quality |
-| Camera Score | CCTV/speed camera coverage |
-| Latitude | Geographic coordinate |
-| Longitude | Geographic coordinate |
-
-These features are stored as node attributes for GNN training.
+- Speed camera proximity scores
 
 ---
 
@@ -142,94 +104,3 @@ Current visualizations include:
 - Composite Women's Safety Index
 
 ---
-
-# Repository Structure
-
-```
-data/
-│
-├── raw/
-│   ├── chicago_crime_raw.csv
-│   ├── chicago_lighting.csv
-│   ├── chicago_cameras.csv
-│
-├── processed/
-│   ├── graph_data.pt
-│   ├── node_crime_counts.csv
-│   ├── node_lighting.csv
-│   ├── node_camera_score.csv
-│   ├── node_safety_score.csv
-│
-└── graphs/
-    └── chicago_drive.graphml
-
-src/
-
-├── data/
-│   ├── download_chicago_crime.py
-│   ├── download_lighting.py
-│   ├── download_cameras.py
-│
-├── graph/
-│   ├── download_road_network.py
-│   ├── project_crimes_to_nodes.py
-│   ├── build_pyg_graph.py
-│
-├── features/
-│   ├── build_node_lighting.py
-│   ├── build_node_cameras.py
-│   ├── build_safety_score.py
-│
-├── visualization/
-│   ├── crime_heatmap.py
-│   ├── lighting_heatmap.py
-│   ├── camera_heatmap.py
-│   ├── safety_map.py
-│
-├── training/
-│
-└── models/
-```
-
----
-
-# Tech Stack
-
-- Python
-- PyTorch
-- PyTorch Geometric
-- NetworkX
-- OSMnx
-- Pandas
-- NumPy
-- Scikit-learn
-- Matplotlib
-
----
-
-# Next Milestones
-
-- Train Graph Attention Network
-- Learn node-level safety embeddings
-- Predict safety scores without hand-crafted weighting
-- Build safety-aware route planner
-- Deploy interactive map interface
-
----
-
-# Long-Term Vision
-
-The completed system will recommend routes by jointly optimizing:
-
-- Personal safety
-- Travel distance
-- Travel time
-
-using learned graph representations instead of manually engineered heuristics.
-
-The architecture is designed to support future safety indicators such as:
-
-- Crowd density
-- Police patrol frequency
-- Time of day
-- Event-based congestion
