@@ -1,74 +1,56 @@
-import pandas as pd
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 
-print("Loading node features...")
-
-crime = pd.read_csv("data/processed/node_crime_counts.csv")
-lighting = pd.read_csv("data/processed/node_lighting.csv")
-camera = pd.read_csv("data/processed/node_camera_score.csv")
-
-# ----------------------------------------------------
-# Merge
-# ----------------------------------------------------
-
-df = crime.merge(lighting, on="node_id")
-df = df.merge(camera, on="node_id")
-
-# ----------------------------------------------------
-# Normalize crime
-# ----------------------------------------------------
-
-crime = np.log1p(df["crime_count"])
-
-crime = (crime - crime.min()) / (crime.max() - crime.min())
-
-# emphasize only true hotspots
-crime = crime ** 2.8
-
-# ----------------------------------------------------
-# Lighting
-# ----------------------------------------------------
-
-lighting = df["lighting_score"].clip(0,1)
-
-# Chicago is well lit
-lighting = 0.75 + 0.25*lighting
-
-# ----------------------------------------------------
-# Cameras
-# ----------------------------------------------------
-
-camera = df["camera_score"].clip(0,1)
-
-camera = camera ** 0.8
-
-# ----------------------------------------------------
-# SAFETY MODEL
-# ----------------------------------------------------
-
-safety = (
-    0.65
-    + 0.18*lighting
-    + 0.12*camera
-    - 0.35*crime
+from src.features.artifacts import (
+    GRAPH,
+    PROCESSED,
+    check_coverage,
+    read_counts,
+    read_graph,
+    read_nodes,
 )
 
-# ----------------------------------------------------
-# Clip
-# ----------------------------------------------------
 
-safety = np.clip(safety,0,1)
+def build_safety_score(
+    directory: Path = PROCESSED, graph_path: Path = GRAPH
+) -> pd.DataFrame:
+    """Apply the existing exploratory proxy only to nodes with recorded events."""
+    counts = read_counts(directory)["total_crimes"]
+    lighting_path = directory / "node_lighting.csv"
+    camera_path = directory / "node_camera_score.csv"
+    lighting = read_nodes(lighting_path, ("lighting_score",), score=True)
+    cameras = read_nodes(camera_path, ("camera_score",), score=True)
 
-df["crime_score"] = crime
-df["lighting_score"] = lighting
-df["camera_score"] = camera
-df["safety_score"] = safety
+    # Both infrastructure writers cover the road graph, including event-free nodes.
+    graph_ids = pd.Index(read_graph(graph_path).nodes)
+    check_coverage(lighting_path, lighting.index, graph_ids)
+    check_coverage(camera_path, cameras.index, graph_ids)
+    unknown = counts.index.difference(graph_ids)
+    if len(unknown):
+        raise ValueError(f"node_features.csv: node_id {unknown[0]} outside graph")
 
-print(df["safety_score"].describe())
+    scores = counts.to_frame("crime_count")
+    scores["lighting_score"] = 0.75 + 0.25 * lighting["lighting_score"]
+    scores["camera_score"] = cameras["camera_score"] ** 0.8
 
-df.to_csv(
-    "data/processed/node_safety_score.csv",
-    index=False
-)
+    crime = np.log1p(counts)
+    span = crime.max() - crime.min()
+    # A constant count has no relative hotspot contrast.
+    scores["crime_score"] = ((crime - crime.min()) / span) ** 2.8 if span else 0.0
+    scores["safety_score"] = np.clip(
+        0.65
+        + 0.18 * scores["lighting_score"]
+        + 0.12 * scores["camera_score"]
+        - 0.35 * scores["crime_score"],
+        0,
+        1,
+    )
 
-print("Saved.")
+    scores.to_csv(directory / "node_safety_score.csv")
+    return scores
+
+
+if __name__ == "__main__":
+    build_safety_score()

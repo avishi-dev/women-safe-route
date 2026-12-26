@@ -1,82 +1,61 @@
 from pathlib import Path
 
-import osmnx as ox
 import pandas as pd
 import torch
 from torch_geometric.data import Data
 
-GRAPH_PATH = Path("data/graphs/chicago_drive.graphml")
-FEATURE_PATH = Path("data/processed/node_features_normalized.csv")
-LABEL_PATH = Path("data/processed/node_labels.csv")
-
-OUTPUT_PATH = Path("data/processed/graph_data.pt")
-
-G = ox.load_graphml(GRAPH_PATH)
-
-features = pd.read_csv(FEATURE_PATH)
-labels = pd.read_csv(LABEL_PATH)
-
-node_ids = list(G.nodes())
-
-node_to_idx = {
-    n: i
-    for i, n in enumerate(node_ids)
-}
-
-feature_lookup = features.set_index("node_id")
-label_lookup = labels.set_index("node_id")
-
-feature_cols = [
-    "total_crimes",
-    "night_crimes",
-    "day_crimes",
-    "weekday_crimes",
-    "weekend_crimes",
-    "recent_30_days",
-    "recent_365_days"
-]
-
-x = []
-y = []
-
-for node in node_ids:
-
-    if node in feature_lookup.index:
-
-        x.append(
-            feature_lookup.loc[node, feature_cols].values
-        )
-
-        y.append(
-            label_lookup.loc[node, "safety_score"]
-        )
-
-    else:
-
-        x.append([0]*len(feature_cols))
-        y.append(1.0)
-
-edges = []
-
-for u, v in G.edges():
-
-    edges.append([
-        node_to_idx[u],
-        node_to_idx[v]
-    ])
-
-x = torch.tensor(x, dtype=torch.float)
-
-y = torch.tensor(y, dtype=torch.float).view(-1,1)
-
-edge_index = torch.tensor(edges).t().contiguous()
-
-data = Data(
-    x=x,
-    edge_index=edge_index,
-    y=y
+from src.features.artifacts import (
+    FEATURES,
+    GRAPH,
+    PROCESSED,
+    check_coverage,
+    read_counts,
+    read_graph,
+    read_nodes,
 )
 
-torch.save(data, OUTPUT_PATH)
 
-print(data)
+def build_graph(graph_path: Path = GRAPH, directory: Path = PROCESSED) -> Data:
+    graph = read_graph(graph_path)
+    node_ids = pd.Index(sorted(graph.nodes), name="node_id", dtype="int64")
+    feature_path = directory / "node_features_normalized.csv"
+    score_path = directory / "node_safety_score.csv"
+    features = read_nodes(feature_path, FEATURES)
+    scores = read_nodes(score_path, ("safety_score",), score=True)
+    unknown = features.index.difference(node_ids)
+    if len(unknown):
+        raise ValueError(f"{feature_path}: node_id {unknown[0]} outside graph")
+    # Two truncated outputs can agree with each other and still lose observations.
+    observed = read_counts(directory).index
+    check_coverage(feature_path, features.index, observed)
+    check_coverage(score_path, scores.index, observed)
+
+    # Join by OSM ID before converting to dense, zero-based PyG indices.
+    positions = {node: i for i, node in enumerate(node_ids)}
+    edges = sorted(
+        (positions[u], positions[v], key) for u, v, key in graph.edges(keys=True)
+    )
+    edge_rows = torch.tensor(edges, dtype=torch.long).reshape(-1, 3)
+
+    x = torch.tensor(
+        features.reindex(node_ids, fill_value=0).values, dtype=torch.float32
+    )
+    if not torch.isfinite(x).all():
+        raise ValueError(f"{feature_path}: features must fit finite float32 values")
+    data = Data(
+        x=x,
+        y=torch.tensor(
+            scores.reindex(node_ids, fill_value=0).values, dtype=torch.float32
+        ),
+        node_id=torch.tensor(node_ids.values, dtype=torch.long),
+        coverage_mask=torch.tensor(node_ids.isin(features.index)),
+        edge_index=edge_rows[:, :2].t().contiguous(),
+        edge_key=edge_rows[:, 2].contiguous(),
+    )
+    data.validate(raise_on_error=True)
+    torch.save(data, directory / "graph_data.pt")
+    return data
+
+
+if __name__ == "__main__":
+    print(build_graph())

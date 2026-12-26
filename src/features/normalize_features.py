@@ -3,29 +3,19 @@ from pathlib import Path
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-INPUT_PATH = Path("data/processed/node_features.csv")
-OUTPUT_PATH = Path("data/processed/node_features_normalized.csv")
+from src.features.artifacts import PROCESSED, read_counts
 
-df = pd.read_csv(INPUT_PATH)
 
-node_ids = df["node_id"]
+def normalize_features(directory: Path = PROCESSED) -> pd.DataFrame:
+    counts = read_counts(directory)
+    normalized = pd.DataFrame(
+        StandardScaler().fit_transform(counts),
+        index=counts.index,
+        columns=counts.columns,
+    )
+    normalized.to_csv(directory / "node_features_normalized.csv")
+    return normalized
 
-features = df.drop(columns=["node_id"])
 
-scaler = StandardScaler()
-
-normalized = scaler.fit_transform(features)
-
-normalized_df = pd.DataFrame(
-    normalized,
-    columns=features.columns
-)
-
-normalized_df.insert(0, "node_id", node_ids)
-
-normalized_df.to_csv(
-    OUTPUT_PATH,
-    index=False
-)
-
-print(normalized_df.head())
+if __name__ == "__main__":
+    normalize_features()
