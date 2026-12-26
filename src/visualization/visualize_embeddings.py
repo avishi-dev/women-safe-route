@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import torch
 import umap
@@ -16,7 +17,8 @@ EMBEDDING_PATH = Path("data/processed/node_embeddings.pt")
 
 G = ox.load_graphml(GRAPH_PATH)
 
-graph_nodes = list(G.nodes())
+# Match the tensor row order in build_pyg_graph.
+graph_nodes = sorted(G.nodes())
 
 # --------------------------------------------------
 # Load node features
@@ -60,7 +62,9 @@ reducer = umap.UMAP(
     random_state=42
 )
 
-embedding_2d = reducer.fit_transform(embeddings)
+if len(embeddings) != len(graph_nodes):
+    raise ValueError("Rebuild the embeddings for the current graph before plotting")
+embedding_2d = np.asarray(reducer.fit_transform(embeddings))
 
 # --------------------------------------------------
 # Plot
