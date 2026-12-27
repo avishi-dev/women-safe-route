@@ -3,6 +3,27 @@
 P0.1 merged into `main` in PR #2. P0.2 is ready for review on
 `fix/graph-artifact-contracts`.
 
+## 2026-12-27 — P0.3 script entry points
+
+Review branch `fix/safe-script-entrypoints` starts at PR #3's
+`fix/graph-artifact-contracts` tip. This keeps the entry point changes
+reviewable while #3 is open. Retarget this PR to `main` after #3 integrates.
+
+- All 22 commands expose `main(argv)`, `--help`, explicit destinations and
+  error exits. Importing the 38 source files in a fresh process left the
+  empty working directory untouched and passed the socket and plotting guards.
+- Portal tests used mocked responses for verified TLS, HTTP handling, timeouts,
+  retries, date windows, pagination and failure on a malformed later page.
+  The OSMnx fixture verifies settings restoration and a bounded retry path.
+  Live service availability and current portal contents remain unverified.
+- `python -m pytest -q` passed 65 tests with 134 dependency deprecation warnings.
+  The local six-node fixture exercises the script parsers through a one-epoch
+  CPU checkpoint and embedding round-trip, checking the exact output set.
+  This exercises file handling only. Model evaluation remains out of scope.
+- `python -m pip check`, `python -m compileall -q src tests`, Pyright on
+  `src tests`, changed-file Ruff checks and `git diff --check` passed.
+- Next is P0.4, a preprocessing manifest and repeat-run comparison.
+
 ## 2026-12-26 — P0.2 graph artifact contracts
 
 - Rebuilt the offline path from projected events to `graph_data.pt`. The
@@ -16,8 +37,6 @@ P0.1 merged into `main` in PR #2. P0.2 is ready for review on
   local inputs. The result had 29,703 nodes, 77,645 directed edges, 27,419 nodes
   with recorded events and 2,284 without. These counts describe one local
   snapshot. Data retrieval and model quality were outside this check.
-- Next is P0.3, starting with the remaining import-time side effects and the
-  camera downloader's TLS bypass. Snapshot manifests belong to P0.4.
 
 ## 2026-12-26 — P0.1 dependency and test baseline
 
@@ -39,5 +58,4 @@ P0.1 merged into `main` in PR #2. P0.2 is ready for review on
 - The current training loop samples across the entire graph. It does not
   distinguish uncovered placeholders during reconstruction, and an empty
   random mask can produce a non-finite loss. Training fixes remain in P1.6.
-- Several upstream data scripts still run on import. The local inputs lack
-  a shared snapshot identifier, so matching keys alone cannot verify dates.
+- Local inputs lack a shared snapshot identifier, so matching keys alone cannot verify dates.

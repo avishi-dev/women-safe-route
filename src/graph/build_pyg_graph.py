@@ -1,8 +1,13 @@
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import torch
-from torch_geometric.data import Data
+
+from src.cli import destination, parser, run
+
+if TYPE_CHECKING:
+    from torch_geometric.data import Data
 
 from src.features.artifacts import (
     FEATURES,
@@ -15,7 +20,11 @@ from src.features.artifacts import (
 )
 
 
-def build_graph(graph_path: Path = GRAPH, directory: Path = PROCESSED) -> Data:
+def build_graph(
+    graph_path: Path = GRAPH, directory: Path = PROCESSED, *, output: Path | None = None
+) -> Data:
+    from torch_geometric.data import Data
+
     graph = read_graph(graph_path)
     node_ids = pd.Index(sorted(graph.nodes), name="node_id", dtype="int64")
     feature_path = directory / "node_features_normalized.csv"
@@ -53,9 +62,34 @@ def build_graph(graph_path: Path = GRAPH, directory: Path = PROCESSED) -> Data:
         edge_key=edge_rows[:, 2].contiguous(),
     )
     data.validate(raise_on_error=True)
-    torch.save(data, directory / "graph_data.pt")
+    torch.save(data, destination(output or directory / "graph_data.pt"))
     return data
 
 
+def main(argv=None):
+    cli = parser("Build graph", PROCESSED / "graph_data.pt")
+    cli.add_argument(
+        "--directory",
+        type=Path,
+        default=PROCESSED,
+        help="Processed CSV input directory",
+    )
+    cli.add_argument("--graph", type=Path, default=GRAPH)
+    cli.set_defaults(
+        inputs=(
+            "node_features_normalized.csv",
+            "node_safety_score.csv",
+            "node_features.csv",
+        )
+    )
+    run(
+        cli,
+        lambda args: build_graph(
+            directory=args.directory, graph_path=args.graph, output=args.output
+        ),
+        argv,
+    )
+
+
 if __name__ == "__main__":
-    print(build_graph())
+    main()

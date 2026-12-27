@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.cli import destination, parser, run
 from src.features.artifacts import (
     GRAPH,
     PROCESSED,
@@ -14,7 +15,7 @@ from src.features.artifacts import (
 
 
 def build_safety_score(
-    directory: Path = PROCESSED, graph_path: Path = GRAPH
+    directory: Path = PROCESSED, graph_path: Path = GRAPH, *, output: Path | None = None
 ) -> pd.DataFrame:
     """Apply the existing exploratory proxy only to nodes with recorded events."""
     counts = read_counts(directory)["total_crimes"]
@@ -48,9 +49,30 @@ def build_safety_score(
         1,
     )
 
-    scores.to_csv(directory / "node_safety_score.csv")
+    scores.to_csv(destination(output or directory / "node_safety_score.csv"))
     return scores
 
 
+def main(argv=None):
+    cli = parser("Build safety score", PROCESSED / "node_safety_score.csv")
+    cli.add_argument(
+        "--directory",
+        type=Path,
+        default=PROCESSED,
+        help="Processed CSV input directory",
+    )
+    cli.add_argument("--graph", type=Path, default=GRAPH)
+    cli.set_defaults(
+        inputs=("node_lighting.csv", "node_camera_score.csv", "node_features.csv")
+    )
+    run(
+        cli,
+        lambda args: build_safety_score(
+            directory=args.directory, graph_path=args.graph, output=args.output
+        ),
+        argv,
+    )
+
+
 if __name__ == "__main__":
-    build_safety_score()
+    main()
