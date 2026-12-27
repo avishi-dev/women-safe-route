@@ -15,6 +15,9 @@ def status_weight(status):
     return 0.5 if "progress" in status else 1.0
 
 
+DEFAULT_RADIUS = 0.0006
+
+
 def build(args):
     graph = geographic_graph(args.graph)
     rows = locations(args.input, ("sr_type", "created_date", "status"))
@@ -27,7 +30,8 @@ def build(args):
     )
     if dates.isna().any():
         raise ValueError(f"{args.input}: missing created_date")
-    age = (dates.max() - dates).dt.days
+    reference = dates.max()
+    age = (reference - dates).dt.days
     weights = pd.Series(complaints["status"]).map(status_weight) * np.exp(-age / 120)
     scores = np.ones(len(graph))
     active = weights > 0
@@ -40,6 +44,7 @@ def build(args):
     pd.DataFrame({"node_id": list(graph), "lighting_score": scores.clip(0, 1)}).to_csv(
         destination(args.output), index=False
     )
+    return reference.isoformat()
 
 
 def main(argv=None):
@@ -48,7 +53,7 @@ def main(argv=None):
     )
     cli.add_argument("--graph", type=Path, default=GRAPH)
     cli.add_argument("--input", type=Path, default=RAW / "chicago_lighting.csv")
-    cli.add_argument("--radius-degrees", type=float, default=0.0006)
+    cli.add_argument("--radius-degrees", type=float, default=DEFAULT_RADIUS)
     run(cli, build, argv)
 
 

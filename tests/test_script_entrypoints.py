@@ -61,7 +61,8 @@ def test_commands_explain_their_outputs_without_running(tmp_path, monkeypatch, c
                 mod.main(["--help"])
             assert result.value.code == 0, name
             assert "--output-dir" in capsys.readouterr().out, name
-    assert len(commands) == 22
+    assert "src.preprocess" in commands
+    assert len(commands) == 23
     assert list(tmp_path.iterdir()) == []
 
 

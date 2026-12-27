@@ -6,6 +6,8 @@ import pandas as pd
 from src.cli import GRAPH, PROCESSED, RAW, destination, parser, run
 from src.graph.locations import geographic_graph, locations, weighted_neighbors
 
+DEFAULT_RADIUS = 0.007
+
 
 def build(args):
     graph = geographic_graph(args.graph)
@@ -28,7 +30,7 @@ def main(argv=None):
     )
     cli.add_argument("--graph", type=Path, default=GRAPH)
     cli.add_argument("--input", type=Path, default=RAW / "chicago_cameras.csv")
-    cli.add_argument("--radius-degrees", type=float, default=0.007)
+    cli.add_argument("--radius-degrees", type=float, default=DEFAULT_RADIUS)
     run(cli, build, argv)
 
 

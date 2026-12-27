@@ -5,6 +5,8 @@ import pandas as pd
 from src.cli import destination, parser, run
 from src.features.artifacts import FEATURES, PROCESSED, read_rows
 
+LOOKBACK_DAYS = (30, 365)
+
 
 def build_features(
     directory: Path = PROCESSED, *, output: Path | None = None
@@ -28,8 +30,10 @@ def build_features(
             "day_crimes": ~night,
             "weekday_crimes": ~weekend,
             "weekend_crimes": weekend,
-            "recent_30_days": dates >= latest - pd.Timedelta(days=30),
-            "recent_365_days": dates >= latest - pd.Timedelta(days=365),
+            **{
+                f"recent_{days}_days": dates >= latest - pd.Timedelta(days=days)
+                for days in LOOKBACK_DAYS
+            },
         }
     )
     counts = flags.groupby(level="node_id").sum().loc[:, list(FEATURES)]

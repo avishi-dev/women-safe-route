@@ -44,9 +44,10 @@ The command expects `node_crime_events.csv` in the input folder and writes
 files, run `python -m pytest -q tests/test_cli_pipeline.py` instead.
 
 
-Use `python -m src.<package>.<module> --help` from the repository root. All 22
-commands accept `--output-dir DIR` to keep the default filename or
-`--output PATH` for a complete path. An explicit path takes precedence.
+Run `python -m src.preprocess --help` for the complete offline workflow or
+`python -m src.<package>.<module> --help` for an individual stage. All 23
+commands accept `--output-dir DIR`. The individual stages also accept
+`--output PATH` for a full output filename, which takes precedence.
 Invalid arguments or missing files return a non-zero status with a diagnostic
 on stderr. Existing destinations can be replaced, so use a fresh directory
 to keep a previous snapshot.
@@ -98,6 +99,70 @@ latitude than a degree of latitude. These radii describe approximate
 neighborhoods. The separate degree-based lighting experiment accepts
 `--seed` and should use its own destination, for example
 `python -m src.features.build_lighting_features --seed 42 --output outputs/experimental-lighting.csv`.
+
+## Reproduce preprocessing offline
+
+Run `python -m pytest -q tests/test_preprocess.py` for a repeatability check
+without internet access or city-scale data. The test constructs a six-node
+GraphML file and three synthetic CSVs. It compares every artifact from two
+output directories, reloads the PyG tensors and checks the SHA-256 digests
+independently.
+
+### Build from existing files
+
+`python -m src.preprocess` reads the road GraphML and the raw Chicago CSV
+files from the download step. It performs no downloads. Use `--graph`,
+`--crime`, `--lighting` and `--cameras` to override the local inputs.
+The command stages the projection, camera and lighting scores, crime counts,
+standardization, proxy and graph in a temporary sibling directory. It checks
+the inputs again before publishing the result. Choose a new directory per run.
+Existing snapshots are protected from accidental overwrites.
+
+```sh
+python -m src.preprocess --output-dir outputs/snapshot-a
+python -m src.preprocess --output-dir outputs/snapshot-b
+cmp outputs/snapshot-a/manifest.json outputs/snapshot-b/manifest.json
+```
+
+The individual commands below are useful when debugging intermediate files.
+
+The default complaint-based lighting stage anchors time decay to the most recent
+street light complaint. Its seed is `null` because the stage does not sample.
+The separate `--lighting-mode degree --seed 42` experiment skips the lighting
+CSV. A local NumPy generator assigns noise in sorted OSM node ID order.
+This synthetic variation is an experimental assumption about lighting.
+Use `--camera-radius-degrees` and `--lighting-radius-degrees` to change the
+geographic approximations. The autoencoder still reconstructs the same seven crime counts.
+
+### Read the manifest
+
+The output directory holds six CSVs, `graph_data.pt` and `manifest.json`.
+The files include projected event locations. Keep them outside Git and review
+data sensitivity before sharing any snapshot.
+
+| JSON section | What to check |
+| --- | --- |
+| `sources` | Hash of each input, parsed row counts, column types, GraphML schema and the available acquisition records |
+| `config` | Lighting method, active seed and radii, event windows, reference dates and scaling policy |
+| `versions` | Python and processing packages, including PyTorch, PyG, NumPy and the spatial stack |
+| `graph` | CRS, integer OSM keys, node ordering, feature order, coverage and proxy semantics |
+| `artifacts` | SHA-256 of each file, CSV row counts and inferred column types, graph node and edge counts, coverage, tensor dtypes and shapes |
+
+Use `--record-source` on each of the four download commands above to save
+`<filename>.source.json` beside its CSV or GraphML. Keep the receipt with the
+matching file. The pipeline checks the dataset kind and content hash before
+using the source URL, effective query and UTC retrieval time. For roads this
+records the place, network type, simplification setting and service endpoints.
+For portal data it records the select, filter, order and page size. Existing
+local inputs without a receipt have `null` acquisition fields. The older
+crime-only metadata file remains available for compatibility.
+
+Compare runs with the same snapshot bytes, configuration and software
+environment. Reusing the same receipts permits a byte comparison of the
+manifests. When identical data is retrieved again, exclude only each source's
+`retrieved_at` from the JSON comparison. Live queries can change as records
+are corrected. Matching hashes establish file identity. They cannot establish
+that sources cover the same dates or validate the safety proxy.
 
 ## Build the graph offline
 

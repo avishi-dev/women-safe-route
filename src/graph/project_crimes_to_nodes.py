@@ -13,7 +13,7 @@ def project(args):
     events = locations(args.input, ("date", "primary_type"))
     if events[["date", "primary_type"]].isna().to_numpy().any():
         raise ValueError(f"{args.input}: missing date or primary_type")
-    pd.to_datetime(events["date"], format="ISO8601")
+    dates = pd.to_datetime(events["date"], format="ISO8601")
     events["node_id"] = ox.distance.nearest_nodes(
         graph, X=events["longitude"].to_numpy(), Y=events["latitude"].to_numpy()
     )
@@ -22,6 +22,7 @@ def project(args):
         columns=["node_id", "date", "primary_type", "latitude", "longitude"],
         index=False,
     )
+    return dates.max().isoformat()
 
 
 def main(argv=None):
