@@ -1,190 +1,56 @@
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
-import osmnx as ox
-from scipy.spatial import cKDTree
 
-# ==========================================================
-# Paths
-# ==========================================================
+from src.cli import GRAPH, PROCESSED, RAW, destination, parser, run
+from src.data.portal import STREET_OUTAGE
+from src.graph.locations import geographic_graph, locations, weighted_neighbors
 
-GRAPH_PATH = Path("data/graphs/chicago_drive.graphml")
-LIGHTING_PATH = Path("data/raw/chicago_lighting.csv")
-OUTPUT_PATH = Path("data/processed/node_lighting.csv")
-
-print("Loading graph...")
-G = ox.load_graphml(GRAPH_PATH)
-
-print("Loading lighting complaints...")
-lighting = pd.read_csv(LIGHTING_PATH)
-
-lighting = lighting.dropna(subset=["latitude", "longitude"])
-
-# ==========================================================
-# Keep ONLY street light outages
-# ==========================================================
-
-lighting = lighting[
-    lighting["sr_type"] == "Street Light Out Complaint"
-].copy()
-
-print("Street light complaints:", len(lighting))
-
-# ==========================================================
-# Parse dates
-# ==========================================================
-
-lighting["created_date"] = pd.to_datetime(
-    lighting["created_date"],
-    errors="coerce"
-)
-
-today = lighting["created_date"].max()
-
-# ==========================================================
-# Status weight
-# ==========================================================
 
 def status_weight(status):
-
     status = str(status).lower()
-
-    if "completed" in status:
+    if "completed" in status or "close" in status:
         return 0.0
-
-    if "close" in status:
-        return 0.0
-
-    if "progress" in status:
-        return 0.5
-
-    return 1.0
+    return 0.5 if "progress" in status else 1.0
 
 
-lighting["status_weight"] = lighting["status"].apply(status_weight)
-
-# ==========================================================
-# Time decay
-# ==========================================================
-
-days_old = (
-    today - lighting["created_date"]
-).dt.days.fillna(365)
-
-# complaints lose influence with time
-
-lighting["time_weight"] = np.exp(
-    -days_old / 120
-)
-
-lighting["weight"] = (
-    lighting["status_weight"] *
-    lighting["time_weight"]
-)
-
-# remove completed complaints
-
-lighting = lighting[
-    lighting["weight"] > 0
-]
-
-print("Active complaints:", len(lighting))
-
-# ==========================================================
-# KDTree
-# ==========================================================
-
-graph_nodes = list(G.nodes())
-
-coords = np.array([
-    (
-        G.nodes[n]["y"],
-        G.nodes[n]["x"]
+def build(args):
+    graph = geographic_graph(args.graph)
+    rows = locations(args.input, ("sr_type", "created_date", "status"))
+    complaints = rows.loc[rows["sr_type"] == STREET_OUTAGE, :].copy()
+    if complaints.empty or pd.isna(complaints["status"].to_numpy()).any():
+        raise ValueError(f"{args.input}: expected street light complaints with status")
+    dates = pd.Series(
+        pd.to_datetime(complaints["created_date"], format="ISO8601"),
+        index=complaints.index,
     )
-    for n in graph_nodes
-])
+    if dates.isna().any():
+        raise ValueError(f"{args.input}: missing created_date")
+    age = (dates.max() - dates).dt.days
+    weights = pd.Series(complaints["status"]).map(status_weight) * np.exp(-age / 120)
+    scores = np.ones(len(graph))
+    active = weights > 0
+    neighborhoods = weighted_neighbors(
+        graph, complaints[active], args.radius_degrees, 0.5
+    )
+    for (indices, kernel), weight in zip(neighborhoods, weights[active], strict=True):
+        scores[indices] -= 0.12 * weight * kernel
 
-tree = cKDTree(coords)
-
-# ==========================================================
-# Start with perfect lighting
-# ==========================================================
-
-lighting_score = np.ones(len(graph_nodes))
-
-RADIUS = 0.0006
-
-SIGMA = RADIUS / 2
-
-print("Projecting complaints...")
-
-for _, row in lighting.iterrows():
-
-    point = [
-        float(row.latitude),
-        float(row.longitude)
-    ]
-
-    nearby = tree.query_ball_point(
-        point,
-        r=RADIUS
+    pd.DataFrame({"node_id": list(graph), "lighting_score": scores.clip(0, 1)}).to_csv(
+        destination(args.output), index=False
     )
 
-    for idx in nearby:
 
-        d = np.linalg.norm(
-            coords[idx] - point
-        )
+def main(argv=None):
+    cli = parser(
+        "Score lighting from complaint proximity", PROCESSED / "node_lighting.csv"
+    )
+    cli.add_argument("--graph", type=Path, default=GRAPH)
+    cli.add_argument("--input", type=Path, default=RAW / "chicago_lighting.csv")
+    cli.add_argument("--radius-degrees", type=float, default=0.0006)
+    run(cli, build, argv)
 
-        gaussian = np.exp(
-            -(d ** 2) /
-            (2 * SIGMA ** 2)
-        )
 
-        # each complaint subtracts only a little
-        penalty = (
-            0.12 *
-            row.weight *
-            gaussian
-        )
-
-        lighting_score[idx] -= penalty
-
-# ==========================================================
-# Clamp
-# ==========================================================
-
-lighting_score = np.clip(
-    lighting_score,
-    0,
-    1
-)
-
-# ==========================================================
-# Save
-# ==========================================================
-
-df = pd.DataFrame({
-
-    "node_id": graph_nodes,
-
-    "lighting_score": lighting_score
-
-})
-
-OUTPUT_PATH.parent.mkdir(
-    parents=True,
-    exist_ok=True
-)
-
-df.to_csv(
-    OUTPUT_PATH,
-    index=False
-)
-
-print()
-print(df.head())
-print()
-print(df["lighting_score"].describe())
-print()
-print("Saved to", OUTPUT_PATH)
+if __name__ == "__main__":
+    main()

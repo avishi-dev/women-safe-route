@@ -4,7 +4,6 @@ from pathlib import Path
 
 import networkx as nx
 import numpy as np
-import osmnx as ox
 import pandas as pd
 
 PROCESSED = Path("data/processed")
@@ -23,6 +22,8 @@ FEATURES = (
 def read_graph(path: Path) -> nx.MultiDiGraph:
     if not path.is_file():
         raise FileNotFoundError(f"Missing input: {path}")
+    import osmnx as ox
+
     graph = ox.load_graphml(path)
     if not graph or not graph.is_directed():
         raise ValueError(f"{path}: expected a non-empty directed road graph")

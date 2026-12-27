@@ -25,8 +25,79 @@ python -m pytest -q
 After installation the tests run offline. Pytest discovers tests under
 `tests/`. A three-node in-memory graph exercises node masking, CPU inference,
 reconstruction shape, embedding shape and finite loss at full masking.
-The import check covers the model, mask and loss modules. Some preprocessing
-scripts still read or write files on import.
+The cold-import test discovers every Python file under `src/` and imports it
+in a fresh process with network access blocked. An offline CLI fixture runs
+projection, scoring, graph construction, one CPU training epoch and embedding
+extraction. It checks the exact file list at each stage. Run these tests with
+`python -m pytest -q tests/test_script_entrypoints.py tests/test_downloads.py tests/test_cli_pipeline.py`.
+
+## Run individual stages
+
+To aggregate a projected-event CSV and save the result to a separate folder, run
+
+```sh
+python -m src.features.build_features --directory data/processed --output-dir outputs/check
+```
+
+The command expects `node_crime_events.csv` in the input folder and writes
+`outputs/check/node_features.csv`. For a complete offline run without existing
+files, run `python -m pytest -q tests/test_cli_pipeline.py` instead.
+
+
+Use `python -m src.<package>.<module> --help` from the repository root. All 22
+commands accept `--output-dir DIR` to keep the default filename or
+`--output PATH` for a complete path. An explicit path takes precedence.
+Invalid arguments or missing files return a non-zero status with a diagnostic
+on stderr. Existing destinations can be replaced, so use a fresh directory
+to keep a previous snapshot.
+
+### Download a snapshot
+
+These commands access external services. The Chicago portal feeds cover
+Chicago even if you change the road network's `--city`. For other places,
+supply matching local CSVs. The example requests a short date window.
+
+```sh
+python -m src.graph.download_road_network --city "Chicago, Illinois, USA" --network-type drive
+python -m src.data.download_chicago_crime --start 2024-01-01 --end 2024-01-08
+python -m src.data.download_lighting --start 2024-01-01 --end 2024-01-08
+python -m src.data.download_cameras
+```
+
+Dates use inclusive starts and exclusive ends. Crime starts in 2021 by default
+and lighting in 2024. Omitting the end date leaves the window open. Cameras
+represent a location snapshot. Changing the dates keeps the historical default
+filenames. The crime CSV also writes `download_metadata.json` beside it with
+source, query, retrieval time, row count, columns and SHA-256.
+
+Chicago CSV downloads verify TLS and request ordered JSON pages. Use
+`--timeout` (30 seconds per request), `--page-size` (up to 50,000) and
+`--max-pages` (100 by default). A full final page at the cap fails because
+more rows may exist. Narrow the window or raise the cap. Rows are staged until
+the last page succeeds. Transient errors get three attempts with one- and
+two-second waits. Certificate errors stop immediately. The road command uses
+OSMnx with a 180-second per-request timeout, up to three road download attempts,
+and cache writes disabled.
+
+### Prepare local inputs
+
+Start with WGS84 GraphML (EPSG:4326) and the downloaded files under `data/raw/`.
+Each command writes one CSV under `data/processed/`. Use `--graph` and `--input`
+to change the GraphML and raw CSV paths.
+
+```sh
+python -m src.graph.project_crimes_to_nodes
+python -m src.features.build_node_cameras
+python -m src.features.build_node_lighting
+```
+
+The camera and complaint commands retain the exploratory degree-based
+distance approximation. Their respective `--radius-degrees` defaults are
+0.007 and 0.0006. A degree of longitude spans a shorter distance at Chicago's
+latitude than a degree of latitude. These radii describe approximate
+neighborhoods. The separate degree-based lighting experiment accepts
+`--seed` and should use its own destination, for example
+`python -m src.features.build_lighting_features --seed 42 --output outputs/experimental-lighting.csv`.
 
 ## Build the graph offline
 
@@ -45,8 +116,8 @@ Use integer OSM node IDs throughout.
 | `node_camera_score.csv` | `node_id,camera_score` | One score in [0, 1] per road node |
 
 Use the complaint-based lighting output from `build_node_lighting` and the
-speed camera output from `build_node_cameras`. The experimental degree-based
-lighting script writes the same filename. Check which source you have before
+speed camera output from `build_node_cameras`. The experimental network-degree
+lighting script defaults to the same filename. Check which source you have before
 rebuilding. The commands below overwrite their respective processed outputs.
 
 ```sh
@@ -81,6 +152,44 @@ zero placeholders in both tensors. These zeros carry no safety assessment. Missi
 observed nodes, unknown IDs and duplicate node rows fail the build. The proxy
 includes crime inputs, so a model trained to reproduce it could learn the
 formula without predicting future safety.
+
+The four stages also accept `--directory DIR` to read and write processed
+artifacts in one place. Use `--output-dir` to write a stage elsewhere and
+point the following stage at its inputs explicitly. The graph-aware
+commands accept `--graph FILE` for the road network.
+
+## Training and figures
+
+For a CPU file-handling check with the default graph paths, choose a fresh folder
+for the checkpoint and embeddings. A full mask makes this short check work on
+a tiny graph. Check the reconstruction protocol before using these outputs for
+research.
+
+```sh
+python -m src.training.train_autoencoder --device cpu --epochs 1 --seed 7 --mask-ratio 1 --output outputs/smoke/weights.pt
+python -m src.training.extract_embeddings --checkpoint outputs/smoke/weights.pt --output outputs/smoke/embeddings.pt
+```
+
+
+Use only locally produced graph, checkpoint and embedding files. The training
+commands load tensors on CPU with restricted deserialization. Training accepts
+`--device cpu`, `--epochs`, `--seed` and `--mask-ratio`. The offline test uses
+one CPU epoch with full masking to exercise file handling on a six-node graph.
+The existing training objective and empty-mask behavior still need P1.6 work.
+The separate `src.training.create_masks` command writes a feature-level mask,
+while training samples whole nodes. The extraction command accepts
+`--graph` and `--checkpoint`.
+
+Plots save to disk and close their figures by default. Add `--show` to display
+a plot, or change `--dpi` to control image size. The following command uses the
+local graph without downloading a network.
+
+```sh
+python -m src.visualization.plot_road_network --dpi 120 --output outputs/roads.png
+```
+
+The heatmaps and composite map accept `--input` for the node CSV. Embedding
+visualization accepts `--embeddings` and a UMAP `--seed`.
 
 # Data Sources
 

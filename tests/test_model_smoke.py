@@ -16,15 +16,14 @@ def make_fixture_graph() -> Data:
             ],
             dtype=torch.float32,
         ),
-        edge_index=torch.tensor(
-            [[0, 1, 1, 2], [1, 0, 2, 1]], dtype=torch.long
-        ),
+        edge_index=torch.tensor([[0, 1, 1, 2], [1, 0, 2, 1]], dtype=torch.long),
     )
 
 
 @torch.inference_mode()
 def test_autoencoder_smoke_shapes_and_finite_loss():
     data = make_fixture_graph()
+    assert isinstance(data.x, torch.Tensor)
     # Mask every node so this smoke test cannot become flaky due to an empty mask.
     masked_x, node_mask = mask_nodes(data.x, mask_ratio=1.0)
     model = GraphAutoEncoder().cpu().eval()
@@ -38,6 +37,7 @@ def test_autoencoder_smoke_shapes_and_finite_loss():
 
 def test_mask_nodes_preserves_input_and_shape():
     data = make_fixture_graph()
+    assert isinstance(data.x, torch.Tensor)
     original = data.x.clone()
     masked_x, node_mask = mask_nodes(data.x, mask_ratio=1.0)
 

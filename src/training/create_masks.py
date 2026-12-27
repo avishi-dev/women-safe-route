@@ -1,24 +1,23 @@
-from pathlib import Path
-
 import torch
 
-GRAPH_PATH = Path("data/processed/graph_data.pt")
+from src.cli import PROCESSED, destination, run
+from src.training.inputs import graph_parser, load_graph, ratio
 
-OUTPUT_PATH = Path("data/processed/masks.pt")
 
-MASK_RATIO = 0.20
+def create(args):
+    data = load_graph(args.graph)
+    assert isinstance(data.x, torch.Tensor)
+    generator = torch.Generator().manual_seed(args.seed)
+    mask = torch.rand(data.x.shape, generator=generator) < args.mask_ratio
+    torch.save(mask, destination(args.output))
 
-data = torch.load(
-    GRAPH_PATH,
-    weights_only=False
-)
 
-torch.manual_seed(42)
+def main(argv=None):
+    cli = graph_parser("Save a feature-level random mask", PROCESSED / "masks.pt")
+    cli.add_argument("--seed", type=int, default=42)
+    cli.add_argument("--mask-ratio", type=ratio, default=0.20)
+    run(cli, create, argv)
 
-mask = torch.rand_like(data.x) < MASK_RATIO
 
-torch.save(mask, OUTPUT_PATH)
-
-print(mask.shape)
-
-print(mask.sum())
+if __name__ == "__main__":
+    main()

@@ -1,73 +1,39 @@
 from pathlib import Path
 
 import pandas as pd
-import osmnx as ox
 
-# ------------------------------------
-# Paths
-# ------------------------------------
+from src.cli import GRAPH, PROCESSED, RAW, destination, parser, run
+from src.graph.locations import geographic_graph, locations
 
-GRAPH_PATH = Path("data/graphs/chicago_drive.graphml")
-CRIME_PATH = Path("data/raw/chicago_crime_2021_present.csv")
 
-OUTPUT_DIR = Path("data/processed")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+def project(args):
+    import osmnx as ox
 
-OUTPUT_PATH = OUTPUT_DIR / "node_crime_events.csv"
+    graph = geographic_graph(args.graph)
+    events = locations(args.input, ("date", "primary_type"))
+    if events[["date", "primary_type"]].isna().to_numpy().any():
+        raise ValueError(f"{args.input}: missing date or primary_type")
+    pd.to_datetime(events["date"], format="ISO8601")
+    events["node_id"] = ox.distance.nearest_nodes(
+        graph, X=events["longitude"].to_numpy(), Y=events["latitude"].to_numpy()
+    )
+    events.to_csv(
+        destination(args.output),
+        columns=["node_id", "date", "primary_type", "latitude", "longitude"],
+        index=False,
+    )
 
-# ------------------------------------
-# Load graph
-# ------------------------------------
 
-print("Loading graph...")
-G = ox.load_graphml(GRAPH_PATH)
+def main(argv=None):
+    cli = parser(
+        "Match crime locations to road nodes", PROCESSED / "node_crime_events.csv"
+    )
+    cli.add_argument(
+        "--input", type=Path, default=RAW / "chicago_crime_2021_present.csv"
+    )
+    cli.add_argument("--graph", type=Path, default=GRAPH)
+    run(cli, project, argv)
 
-# ------------------------------------
-# Load crime data
-# ------------------------------------
 
-print("Loading crime data...")
-
-df = pd.read_csv(CRIME_PATH)
-
-df = df.dropna(subset=["latitude", "longitude"])
-
-# ------------------------------------
-# Find nearest road node
-# ------------------------------------
-
-print("Projecting crimes onto road network...")
-
-df["node_id"] = ox.distance.nearest_nodes(
-    G,
-    X=df["longitude"].to_numpy(),
-    Y=df["latitude"].to_numpy()
-)
-
-# ------------------------------------
-# Keep required columns
-# ------------------------------------
-
-df = df[
-    [
-        "node_id",
-        "date",
-        "primary_type",
-        "latitude",
-        "longitude"
-    ]
-]
-
-# ------------------------------------
-# Save
-# ------------------------------------
-
-df.to_csv(OUTPUT_PATH, index=False)
-
-print("\nDone.")
-
-print(df.head())
-
-print(f"\nSaved to {OUTPUT_PATH}")
-
-print(f"\nTotal Crime Events: {len(df):,}")
+if __name__ == "__main__":
+    main()

@@ -1,26 +1,29 @@
 from pathlib import Path
-import matplotlib.pyplot as plt
-import osmnx as ox
 
-GRAPH_PATH = Path("data/graphs/chicago_drive.graphml")
-OUTPUT_PATH = Path("outputs/figures/chicago_road_network.png")
+from src.cli import destination
+from src.graph.locations import geographic_graph
+from src.visualization.plotting import plot_parser, render
 
-OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-print("Loading graph...")
+def plot(args):
+    import matplotlib.pyplot as plt
+    import osmnx as ox
 
-G = ox.load_graphml(GRAPH_PATH)
+    G = geographic_graph(args.graph)
+    fig, ax = ox.plot_graph(
+        G, node_size=2, edge_linewidth=0.3, bgcolor="white", show=False, close=False
+    )
+    plt.savefig(destination(args.output), dpi=args.dpi, bbox_inches="tight")
+    if args.show:
+        plt.show()
 
-fig, ax = ox.plot_graph(
-    G,
-    node_size=2,
-    edge_linewidth=0.3,
-    bgcolor="white",
-    show=False,
-    close=False
-)
 
-plt.savefig(OUTPUT_PATH, dpi=300, bbox_inches="tight")
-plt.close()
+def main(argv=None):
+    cli = plot_parser(
+        "Plot road network", Path("outputs/figures/chicago_road_network.png"), 300
+    )
+    render(cli, plot, argv)
 
-print(f"Saved figure to {OUTPUT_PATH}")
+
+if __name__ == "__main__":
+    main()

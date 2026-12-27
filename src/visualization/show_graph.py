@@ -1,41 +1,38 @@
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-import osmnx as ox
+from src.cli import destination
+from src.graph.locations import geographic_graph
+from src.visualization.plotting import plot_parser, render
 
-GRAPH_PATH = Path("data/graphs/chicago_drive.graphml")
 
-print("Loading graph...")
+def plot(args):
+    import matplotlib.pyplot as plt
+    import osmnx as ox
 
-G = ox.load_graphml(GRAPH_PATH)
+    G = geographic_graph(args.graph)
+    fig, ax = ox.plot_graph(
+        G,
+        bgcolor="white",
+        node_color="royalblue",
+        node_size=2,
+        edge_color="black",
+        edge_linewidth=0.3,
+        show=False,
+        close=False,
+    )
+    plt.title(
+        f"Chicago Road Graph\n{len(G)} Nodes • {G.number_of_edges()} Edges", fontsize=18
+    )
+    plt.tight_layout()
+    plt.savefig(destination(args.output), dpi=args.dpi, bbox_inches="tight")
+    if args.show:
+        plt.show()
 
-print()
 
-print(f"Nodes : {len(G.nodes())}")
-print(f"Edges : {len(G.edges())}")
+def main(argv=None):
+    cli = plot_parser("Show graph", Path("outputs/chicago_graph.png"), 600)
+    render(cli, plot, argv)
 
-fig, ax = ox.plot_graph(
-    G,
-    bgcolor="white",
-    node_color="royalblue",
-    node_size=2,
-    edge_color="black",
-    edge_linewidth=0.3,
-    show=False,
-    close=False
-)
 
-plt.title(
-    "Chicago Road Graph\n29,703 Nodes • 77,645 Edges",
-    fontsize=18
-)
-
-plt.tight_layout()
-
-plt.savefig(
-    "outputs/chicago_graph.png",
-    dpi=600,
-    bbox_inches="tight"
-)
-
-plt.show()
+if __name__ == "__main__":
+    main()
