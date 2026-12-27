@@ -2,6 +2,7 @@ import time
 from contextlib import contextmanager
 
 from src.cli import GRAPH, destination, parser, positive, run
+from src.data.provenance import write_source
 
 
 @contextmanager
@@ -59,10 +60,27 @@ def download(args):
         if not graph or not graph.is_directed() or not graph.graph.get("crs"):
             raise ValueError("Expected a directed road graph with a CRS")
         ox.save_graphml(graph, destination(args.output))
+        if args.record_source:
+            write_source(
+                args.output,
+                kind="graph",
+                url=ox.settings.overpass_url,
+                query={
+                    "city": args.city,
+                    "network_type": args.network_type,
+                    "simplify": True,
+                    "geocoder": ox.settings.nominatim_url,
+                },
+            )
 
 
 def main(argv=None):
     cli = parser("Download a road network from OpenStreetMap", GRAPH)
+    cli.add_argument(
+        "--record-source",
+        action="store_true",
+        help="Write a hash-bound .source.json beside the GraphML",
+    )
     cli.add_argument("--city", default="Chicago, Illinois, USA")
     cli.add_argument(
         "--network-type", choices=("drive", "walk", "bike", "all"), default="drive"

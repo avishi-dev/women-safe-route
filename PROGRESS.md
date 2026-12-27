@@ -3,6 +3,29 @@
 P0.1 merged into `main` in PR #2. P0.2 is ready for review on
 `fix/graph-artifact-contracts`.
 
+## 2026-12-27 — P0.4 deterministic preprocessing artifact
+
+`feat/preprocessing-manifest` is under review on top of PR #4
+(`fix/safe-script-entrypoints`). PRs #3 and #4 were open at branch creation.
+Check the comparison and retarget this branch to main after #4 integrates.
+
+- Added `python -m src.preprocess --output-dir outputs/snapshot-a` for
+  offline raw inputs. The snapshot includes six CSVs, a PyG graph and a
+  versioned manifest. Downloaders can bind a query and UTC retrieval time
+  to their output with `--record-source`. Unknown acquisition fields remain null.
+- Rebuilt one six-node offline fixture twice per lighting mode in separate
+  Python processes. Changing the Python hash seed while holding the pipeline
+  seed fixed yielded equal manifests and all seven file hashes in each pair.
+  Changing the degree proxy seed changes the lighting CSV. Input changes
+  during a build, stale receipts and malformed complaints fail before publication.
+- `python -m pytest -q` passed all 79 tests with 134 PyTorch and PyG
+  deprecation warnings. The 14 preprocessing and receipt cases use local
+  inputs and mocked acquisition. Ruff lint and formatting on the 15 Python
+  files, Pyright on `src tests`, compileall, pip check and diff checks passed.
+  No live API or production-scale reproducibility check was performed.
+- Next is P1.5. Lock the reconstruction feature and target contract and specify
+  the baseline and leakage risks before measuring model quality.
+
 ## 2026-12-27 — P0.3 script entry points
 
 Review branch `fix/safe-script-entrypoints` starts at PR #3's
@@ -22,7 +45,6 @@ reviewable while #3 is open. Retarget this PR to `main` after #3 integrates.
   This exercises file handling only. Model evaluation remains out of scope.
 - `python -m pip check`, `python -m compileall -q src tests`, Pyright on
   `src tests`, changed-file Ruff checks and `git diff --check` passed.
-- Next is P0.4, a preprocessing manifest and repeat-run comparison.
 
 ## 2026-12-26 — P0.2 graph artifact contracts
 
@@ -58,4 +80,4 @@ reviewable while #3 is open. Retarget this PR to `main` after #3 integrates.
 - The current training loop samples across the entire graph. It does not
   distinguish uncovered placeholders during reconstruction, and an empty
   random mask can produce a non-finite loss. Training fixes remain in P1.6.
-- Local inputs lack a shared snapshot identifier, so matching keys alone cannot verify dates.
+- A local snapshot can lack retrieval records. Equal node sets cannot prove temporal alignment.

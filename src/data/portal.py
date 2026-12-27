@@ -1,6 +1,5 @@
 """Bounded Chicago Data Portal downloads. Install a CSV only after the final page."""
 
-import hashlib
 import json
 import time
 from datetime import date, datetime, timezone
@@ -11,6 +10,7 @@ import pandas as pd
 import requests
 
 from src.cli import RAW, destination, parser, positive, run
+from src.data.provenance import file_hash, write_source
 
 FIELDS = {
     "crime": (
@@ -120,11 +120,6 @@ def validate_page(kind, rows):
     return frame.reindex(columns=list(FIELDS[kind]))
 
 
-def file_hash(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
 def save_pages(kind, url, args):
     if args.page_size > 50000:
         raise ValueError("--page-size cannot exceed 50000")
@@ -181,24 +176,36 @@ def save_pages(kind, url, args):
         if temporary is not None:
             temporary.unlink(missing_ok=True)
 
+    used_query = {k: v for k, v in params.items() if k != "$offset"}
+    details = None
+    if args.record_source:
+        details = write_source(output, kind=kind, url=url, query=used_query)
+
     if kind == "crime":
-        details = {
-            "download_time": datetime.now(timezone.utc).isoformat(),
+        metadata_fields = {
+            "download_time": details["retrieved_at"]
+            if details
+            else datetime.now(timezone.utc).isoformat(),
             "api": url,
             "records": total,
             "start_date": args.start.isoformat(),
             "end_date": args.end.isoformat() if args.end else None,
             "page_size": args.page_size,
-            "query": {k: v for k, v in params.items() if k != "$offset"},
+            "query": used_query,
             "columns": list(FIELDS[kind]),
-            "sha256": file_hash(output),
+            "sha256": details["sha256"] if details else file_hash(output),
         }
-        metadata.write_text(json.dumps(details, indent=2) + "\n")
+        metadata.write_text(json.dumps(metadata_fields, indent=2) + "\n")
 
 
 def download(kind: str, url: str, filename: str, argv=None):
     cli = parser(f"Download Chicago {kind} records", RAW / filename)
     cli.add_argument("--page-size", type=positive, default=50000)
+    cli.add_argument(
+        "--record-source",
+        action="store_true",
+        help="Write a hash-bound .source.json beside the CSV for preprocessing",
+    )
     cli.add_argument("--max-pages", type=positive, default=100)
     cli.add_argument("--timeout", type=positive, default=30, help="Seconds per request")
     if kind in DATES:
